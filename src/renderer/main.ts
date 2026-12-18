@@ -148,6 +148,7 @@ async function boot(): Promise<void> {
     if (e.sessionId) store.setSession(id, e.sessionId)
     if (e.cwd) void moveTo(id, e.cwd)
     if (e.workPath) store.addWorkPath(id, e.workPath)
+    if (e.workDir) store.addWorkDir(id, e.workDir)
     if (e.state) {
       store.setState(id, e.state)
       if ((e.state === 'done' || e.state === 'needs-you') && !document.hasFocus()) {

@@ -78,6 +78,10 @@ describe('mapHookToState', () => {
     expect(mapHookToState(ev('PostToolUse', { tool_name: 'NotebookEdit', tool_input: { notebook_path: '/r/n.ipynb' } })).workPath).toBe('/r/n.ipynb')
     expect(mapHookToState(ev('PostToolUse', { tool_name: 'Read', tool_input: { file_path: '/r/x' } })).workPath).toBeUndefined()
   })
+  it('reports the folder a shell command ran in', () => {
+    expect(mapHookToState(ev('PostToolUse', { tool_name: 'Bash', cwd: 'D:\\Other\\repo', tool_input: { command: 'git status' } }))).toEqual({ workDir: 'D:\\Other\\repo' })
+    expect(mapHookToState(ev('PostToolUse', { tool_name: 'PowerShell', cwd: '/r' })).workDir).toBe('/r')
+  })
   it('passes the cwd through', () => {
     expect(mapHookToState(ev('Stop', { cwd: '/repo' })).cwd).toBe('/repo')
   })

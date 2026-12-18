@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hooksSettings, parseOsc7, shellLaunch } from '../../src/main/shell-integration'
+import { hooksSettings, parseOsc7, shellLaunch, terminalEnv } from '../../src/main/shell-integration'
 
 const opts = { port: 4567, token: 'tok123', terminalId: 't1' }
 
@@ -19,7 +19,7 @@ describe('hooksSettings', () => {
 
   it('reports file edits with a PostToolUse hook limited to editing tools', () => {
     const s = hooksSettings({ ...opts, platform: 'darwin' }) as any
-    expect(s.hooks.PostToolUse[0].matcher).toBe('Edit|Write|MultiEdit|NotebookEdit')
+    expect(s.hooks.PostToolUse[0].matcher).toBe('Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell')
     expect(s.hooks.PostToolUse[0].hooks[0].command).toContain('/hook/t1/PostToolUse?token=tok123')
   })
 
@@ -74,5 +74,22 @@ describe('shellLaunch', () => {
   it('uses an rcfile for bash', () => {
     const l = shellLaunch('/bin/bash', 'linux', '/res', {})
     expect(l.args).toEqual(['--rcfile', '/res/bashrc', '-i'])
+  })
+})
+
+describe('terminalEnv', () => {
+  it('asks for true colors and adds the terminal variables', () => {
+    const env = terminalEnv({ PATH: 'p', ELECTRON_RUN_AS_NODE: '1' }, { AGENT_SWIPE_TERMINAL_ID: 't1' })
+    expect(env).toEqual({ PATH: 'p', COLORTERM: 'truecolor', AGENT_SWIPE_TERMINAL_ID: 't1' })
+  })
+  it('drops what a Claude Code tool shell leaked when it started the app', () => {
+    const env = terminalEnv(
+      { PATH: 'p', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 's', CLAUDE_PID: '9', NO_COLOR: '1', GIT_TERMINAL_PROMPT: '0', CLAUDE_CONFIG_DIR: 'c' },
+      {}
+    )
+    expect(env).toEqual({ PATH: 'p', COLORTERM: 'truecolor', CLAUDE_CONFIG_DIR: 'c' })
+  })
+  it('keeps a NO_COLOR the user chose', () => {
+    expect(terminalEnv({ NO_COLOR: '1' }, {}).NO_COLOR).toBe('1')
   })
 })

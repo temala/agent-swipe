@@ -124,7 +124,13 @@ export class Store {
     if (!t) return
     const cut = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
     if (cut <= 0) return
-    const dir = filePath.slice(0, cut)
+    this.addWorkDir(id, filePath.slice(0, cut))
+  }
+
+  /** Remember a folder Claude worked in (most recent first, max 5). */
+  addWorkDir(id: string, dir: string): void {
+    const t = this.state.terminals[id]
+    if (!t) return
     const workDirs = [dir, ...(t.workDirs ?? []).filter((d) => d !== dir)].slice(0, 5)
     this.patch(id, { workDirs })
   }

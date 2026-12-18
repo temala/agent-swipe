@@ -31,7 +31,7 @@ export function hooksSettings(o: HookTarget): object {
   return {
     hooks: {
       ...Object.fromEntries(HOOK_EVENTS.map((e) => [e, [hook(e)]])),
-      PostToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit', ...hook('PostToolUse') }]
+      PostToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell', ...hook('PostToolUse') }]
     }
   }
 }
@@ -84,4 +84,21 @@ export function shellLaunch(shell: string, platform: NodeJS.Platform, resDir: st
     return { file: shell, args: ['--rcfile', p.join(resDir, 'bashrc'), '-i'], env }
   }
   return { file: shell, args: [], env }
+}
+
+/**
+ * Environment of a terminal. Asks for true colors (Claude Code shows its colors only then).
+ * When the app itself was started from a Claude Code tool shell, that shell's variables
+ * (NO_COLOR, CLAUDECODE, ...) leaked into the app: drop them so terminals behave normally.
+ */
+export function terminalEnv(base: Record<string, string | undefined>, extra: Record<string, string>): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v
+  delete env.ELECTRON_RUN_AS_NODE
+  if (env.CLAUDECODE) {
+    for (const k of Object.keys(env)) if (k === 'CLAUDECODE' || k === 'CLAUDE_PID' || k.startsWith('CLAUDE_CODE_')) delete env[k]
+    delete env.NO_COLOR
+    delete env.GIT_TERMINAL_PROMPT
+  }
+  return { ...env, COLORTERM: 'truecolor', ...extra }
 }

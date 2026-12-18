@@ -13,6 +13,8 @@ export interface AgentUpdate {
   cwd?: string
   /** A file Claude just edited. */
   workPath?: string
+  /** A folder Claude ran a shell command in. */
+  workDir?: string
 }
 
 export interface HookServer {
@@ -72,7 +74,12 @@ export function mapHookToState(e: HookEvent): AgentUpdate {
     // Only the edited file matters here: Claude may work in another repo than the one it started in.
     const input = (e.payload.tool_input ?? {}) as Record<string, unknown>
     const path = input.file_path ?? input.notebook_path
-    if (EDIT_TOOLS.has(String(e.payload.tool_name)) && typeof path === 'string') out.workPath = path
+    if (EDIT_TOOLS.has(String(e.payload.tool_name))) {
+      if (typeof path === 'string') out.workPath = path
+    } else if (typeof e.payload.cwd === 'string') {
+      // A shell command: Claude's cwd follows its cd, so it is where Claude works now.
+      out.workDir = e.payload.cwd
+    }
     return out
   }
   if (typeof e.payload.cwd === 'string') out.cwd = e.payload.cwd

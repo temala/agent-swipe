@@ -38,7 +38,7 @@ export interface LayoutFile {
   sidebarPinned: boolean
   desktops: Array<{
     split: number
-    terminals: Array<{ name: string; customName: boolean; cwd: string; claudeSessionId?: string }>
+    terminals: Array<{ name: string; customName: boolean; cwd: string; claudeSessionId?: string; workDirs?: string[] }>
   }>
 }
 

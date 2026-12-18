@@ -92,6 +92,15 @@ describe('Store', () => {
     expect(s.get().terminals[t1].workDirs?.[0]).toBe('C:\\w\\r')
   })
 
+  it('adds a work folder directly, most recent first', () => {
+    const s = new Store()
+    const t1 = s.addDesktop(term())
+    s.addWorkDir(t1, '/a')
+    s.addWorkDir(t1, '/b')
+    s.addWorkDir(t1, '/a')
+    expect(s.get().terminals[t1].workDirs).toEqual(['/a', '/b'])
+  })
+
   it('notifies subscribers on change', () => {
     const s = new Store()
     let calls = 0
