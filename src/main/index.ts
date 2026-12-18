@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, net, powerSaveBlocker, protocol, shell, systemPreferences } from 'electron'
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, net, powerSaveBlocker, protocol, shell, systemPreferences } from 'electron'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
@@ -133,6 +133,10 @@ async function start(setWin: (w: BrowserWindow) => void): Promise<void> {
   ipcMain.handle('fs:exists', (_e, paths: string[]) => paths.map((p) => existsSync(p)))
   ipcMain.handle('os:home', () => homedir())
 
+  ipcMain.handle('clipboard:read', () => clipboard.readText())
+  ipcMain.on('clipboard:write', (_e, text: string) => {
+    if (typeof text === 'string') clipboard.writeText(text)
+  })
   ipcMain.on('shell:openExternal', (_e, url: string) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
   })

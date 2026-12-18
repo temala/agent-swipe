@@ -41,3 +41,16 @@ export function matchShortcut(e: KeyLike): Shortcut | null {
   if (digit) return { type: 'goto', index: Number(digit[1]) - 1 }
   return LETTERS[e.code] ?? null
 }
+
+/**
+ * Copy/paste keys, like Windows Terminal: Ctrl+C copies only when text is selected
+ * (otherwise it stays an interrupt for the shell), Ctrl+V pastes. Cmd+C / Cmd+V on the Mac.
+ */
+export function clipboardAction(e: KeyLike, hasSelection: boolean, platform: string): 'copy' | 'paste' | null {
+  if (e.altKey) return null
+  const mod = platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+  if (!mod) return null
+  if (e.code === 'KeyV') return 'paste'
+  if (e.code === 'KeyC' && hasSelection) return 'copy'
+  return null
+}

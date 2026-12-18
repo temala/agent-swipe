@@ -46,6 +46,10 @@ const api = {
   },
   fs: { exists: (paths: string[]): Promise<boolean[]> => ipcRenderer.invoke('fs:exists', paths) },
   os: { home: (): Promise<string> => ipcRenderer.invoke('os:home') },
+  clipboard: {
+    read: (): Promise<string> => ipcRenderer.invoke('clipboard:read'),
+    write: (text: string) => ipcRenderer.send('clipboard:write', text)
+  },
   openExternal: (url: string) => ipcRenderer.send('shell:openExternal', url),
   openPath: (path: string) => ipcRenderer.send('shell:openPath', path),
   focusWindow: () => ipcRenderer.send('win:focus'),

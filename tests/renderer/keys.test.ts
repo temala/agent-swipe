@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { matchShortcut } from '../../src/renderer/input/keys'
+﻿import { describe, expect, it } from 'vitest'
+import { clipboardAction, matchShortcut } from '../../src/renderer/input/keys'
 
 const k = (code: string, key: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }> = {}) => ({
   code,
@@ -43,5 +43,29 @@ describe('matchShortcut', () => {
 
   it('maps F2 alone to rename', () => {
     expect(matchShortcut(k('F2', 'F2', { ctrlKey: false, altKey: false }))).toEqual({ type: 'rename' })
+  })
+})
+
+describe('clipboardAction', () => {
+  const c = (code: string, mods: Partial<{ ctrlKey: boolean; shiftKey: boolean; metaKey: boolean; altKey: boolean }> = {}) =>
+    k(code, code.slice(3).toLowerCase(), { ctrlKey: false, altKey: false, ...mods })
+
+  it('copies with Ctrl+C only when text is selected, so Ctrl+C still interrupts otherwise', () => {
+    expect(clipboardAction(c('KeyC', { ctrlKey: true }), true, 'win32')).toBe('copy')
+    expect(clipboardAction(c('KeyC', { ctrlKey: true }), false, 'win32')).toBeNull()
+  })
+  it('pastes with Ctrl+V and Ctrl+Shift+V', () => {
+    expect(clipboardAction(c('KeyV', { ctrlKey: true }), false, 'win32')).toBe('paste')
+    expect(clipboardAction(c('KeyV', { ctrlKey: true, shiftKey: true }), false, 'win32')).toBe('paste')
+    expect(clipboardAction(c('KeyC', { ctrlKey: true, shiftKey: true }), true, 'win32')).toBe('copy')
+  })
+  it('uses Cmd on the Mac and leaves Ctrl+C to the shell there', () => {
+    expect(clipboardAction(c('KeyC', { metaKey: true }), true, 'darwin')).toBe('copy')
+    expect(clipboardAction(c('KeyV', { metaKey: true }), false, 'darwin')).toBe('paste')
+    expect(clipboardAction(c('KeyC', { ctrlKey: true }), true, 'darwin')).toBeNull()
+  })
+  it('ignores Ctrl+Alt combos (app shortcuts and AltGr)', () => {
+    expect(clipboardAction(c('KeyC', { ctrlKey: true, altKey: true }), true, 'win32')).toBeNull()
+    expect(clipboardAction(c('KeyV', { ctrlKey: true, altKey: true }), false, 'win32')).toBeNull()
   })
 })

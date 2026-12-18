@@ -38,7 +38,7 @@ export class PtyManager extends EventEmitter {
     if (this.ptys.has(o.id)) return { cwdMissing: false }
     const cwdMissing = !existsSync(o.cwd)
     const cwd = cwdMissing ? homedir() : o.cwd
-    const env = { ...process.env, AGENT_SWIPE_TERMINAL_ID: o.id, AGENT_SWIPE_SETTINGS: this.settingsFor(o.id) } as Record<string, string>
+    const env = { ...process.env, COLORTERM: 'truecolor', AGENT_SWIPE_TERMINAL_ID: o.id, AGENT_SWIPE_SETTINGS: this.settingsFor(o.id) } as Record<string, string>
     delete env.ELECTRON_RUN_AS_NODE
     const launch = shellLaunch(defaultShell(), process.platform, this.resDir, env)
     const proc = pty.spawn(launch.file, launch.args, {

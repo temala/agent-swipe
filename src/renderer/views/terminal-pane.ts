@@ -6,7 +6,7 @@ import '@xterm/xterm/css/xterm.css'
 import { findMarkdownLinks, resolveTarget } from '../../shared/links'
 import type { Terminal } from '../../shared/types'
 import { api, el, shortPath } from '../api'
-import { matchShortcut } from '../input/keys'
+import { clipboardAction, matchShortcut } from '../input/keys'
 
 export interface PaneCallbacks {
   onFocus(id: string): void
@@ -71,7 +71,29 @@ export class TerminalPane {
     this.xterm.loadAddon(new WebLinksAddon((ev, uri) => this.openUri(ev, uri)))
     this.xterm.registerLinkProvider({ provideLinks: (y, done) => done(this.markdownLinks(y)) })
     // Keep our Ctrl+Alt shortcuts and F2 away from the shell.
-    this.xterm.attachCustomKeyEventHandler((e) => !(e.type === 'keydown' && matchShortcut(e)))
+    this.xterm.attachCustomKeyEventHandler((e) => {
+      if (e.type !== 'keydown') return true
+      if (matchShortcut(e)) return false
+      const action = clipboardAction(e, this.xterm.hasSelection(), api.platform)
+      if (!action) return true
+      e.preventDefault()
+      if (action === 'copy') {
+        api.clipboard.write(this.xterm.getSelection())
+        this.xterm.clearSelection()
+      } else {
+        void api.clipboard.read().then((text) => text && this.xterm.paste(text))
+      }
+      return false
+    })
+    // Copy as soon as a selection is made with the mouse, like in Claude Code.
+    // (xterm keeps mouseup to itself, so wait until the selection stops changing.)
+    let copyTimer: number | undefined
+    this.xterm.onSelectionChange(() => {
+      window.clearTimeout(copyTimer)
+      copyTimer = window.setTimeout(() => {
+        if (this.xterm.hasSelection()) api.clipboard.write(this.xterm.getSelection())
+      }, 200)
+    })
     this.xterm.onData((d) => api.pty.write(this.model.id, d))
     this.xterm.onResize(({ cols, rows }) => api.pty.resize(this.model.id, cols, rows))
     this.xterm.textarea?.addEventListener('focus', () => cb.onFocus(this.model.id))
