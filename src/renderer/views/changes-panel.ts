@@ -1,0 +1,171 @@
+import * as monaco from 'monaco-editor'
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
+import type { FileChange } from '../../shared/types'
+import { samePath } from '../../shared/paths'
+import { api, el } from '../api'
+
+;(self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = { getWorker: () => new EditorWorker() }
+
+const LANG: Record<string, string> = {
+  ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', json: 'json',
+  cs: 'csharp', py: 'python', md: 'markdown', css: 'css', scss: 'scss', html: 'html', xml: 'xml', csproj: 'xml', yml: 'yaml',
+  yaml: 'yaml', sql: 'sql', ps1: 'powershell', sh: 'shell', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', cpp: 'cpp', c: 'c', h: 'cpp'
+}
+const langOf = (p: string) => LANG[p.split('.').pop()?.toLowerCase() ?? ''] ?? 'plaintext'
+
+/** Azure DevOps-like "Files" view: tree of changed files on the left, side-by-side diff on the right. */
+export class ChangesPanel {
+  readonly root = el('div', 'panel')
+  private sub = el('span', 'sub')
+  private files = el('div', 'files')
+  private diffHost = el('div', 'diff')
+  private body = el('div', 'pbody')
+  private editor?: monaco.editor.IStandaloneDiffEditor
+  private root_?: string
+  private selected?: string
+  private poll?: number
+  private lastSig = ''
+
+  constructor(host: HTMLElement, private onClose: () => void) {
+    const head = el('div', 'phead')
+    const refresh = el('button', '', '⟳ Refresh')
+    refresh.onclick = () => void this.refresh(true)
+    const close = el('button', '', 'Close (Esc)')
+    close.onclick = () => this.onClose()
+    head.append(el('span', 'title', 'Changes'), this.sub, refresh, close)
+    this.root.append(head, this.body)
+    host.append(this.root)
+  }
+
+  get isOpen(): boolean {
+    return this.root.classList.contains('open')
+  }
+
+  /**
+   * folders: where Claude edited files (most recent first), then the terminal's cwd.
+   * Each is resolved to its git repo; the first repo is shown, the others become tabs.
+   */
+  async open(folders: string[]): Promise<void> {
+    this.root.classList.add('open')
+    const roots: string[] = []
+    for (const f of folders) {
+      const r = await api.git.root(f)
+      if (r && !roots.some((x) => samePath(x, r, api.platform))) roots.push(r)
+    }
+    if (roots.length === 0) {
+      this.sub.textContent = folders[folders.length - 1] ?? ''
+      this.body.replaceChildren(el('div', 'message', 'Not a git repository'))
+      return
+    }
+    this.renderRepoTabs(roots)
+    await this.showRepo(roots[0])
+  }
+
+  private renderRepoTabs(roots: string[]): void {
+    if (roots.length === 1) {
+      this.sub.replaceChildren(document.createTextNode(roots[0]))
+      return
+    }
+    const tabs = roots.map((r) => {
+      const b = el('button', 'repo-tab', r.split(/[\\/]/).pop() ?? r)
+      b.title = r
+      b.dataset.root = r
+      b.onclick = () => void this.showRepo(r)
+      return b
+    })
+    this.sub.replaceChildren(...tabs)
+  }
+
+  private async showRepo(root: string): Promise<void> {
+    this.root_ = root
+    this.selected = undefined
+    this.lastSig = ''
+    for (const b of this.sub.querySelectorAll<HTMLElement>('.repo-tab')) b.classList.toggle('active', b.dataset.root === root)
+    this.body.replaceChildren(this.files, this.diffHost)
+    if (!this.editor) {
+      this.editor = monaco.editor.createDiffEditor(this.diffHost, {
+        readOnly: true,
+        renderSideBySide: true,
+        automaticLayout: true,
+        theme: 'vs-dark',
+        originalEditable: false,
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        fontSize: 13
+      })
+    }
+    await this.refresh(true)
+    window.clearInterval(this.poll)
+    this.poll = window.setInterval(() => void this.refresh(false), 3000)
+  }
+
+  close(): void {
+    window.clearInterval(this.poll)
+    this.root.classList.remove('open')
+  }
+
+  private async refresh(force: boolean): Promise<void> {
+    if (!this.root_ || !this.isOpen) return
+    let changes: FileChange[]
+    try {
+      changes = await api.git.changes(this.root_)
+    } catch (e) {
+      this.files.replaceChildren(el('div', 'folder', `git failed: ${(e as Error).message}`))
+      return
+    }
+    const sig = JSON.stringify(changes)
+    if (!force && sig === this.lastSig) {
+      if (this.selected) void this.show(changes.find((c) => c.path === this.selected), false)
+      return
+    }
+    this.lastSig = sig
+    this.renderTree(changes)
+    if (changes.length === 0) {
+      this.editor?.setModel(null)
+      this.files.replaceChildren(el('div', 'folder', 'No changes'))
+      return
+    }
+    const keep = changes.find((c) => c.path === this.selected) ?? changes[0]
+    await this.show(keep, true)
+  }
+
+  private renderTree(changes: FileChange[]): void {
+    const byFolder = new Map<string, FileChange[]>()
+    for (const c of changes) {
+      const i = c.path.lastIndexOf('/')
+      const folder = i < 0 ? '' : c.path.slice(0, i)
+      byFolder.set(folder, [...(byFolder.get(folder) ?? []), c])
+    }
+    const out: HTMLElement[] = []
+    for (const [folder, list] of [...byFolder].sort(([a], [b]) => a.localeCompare(b))) {
+      if (folder) out.push(el('div', 'folder', folder + '/'))
+      for (const c of list) {
+        const row = el('div', `file${c.path === this.selected ? ' sel' : ''}`)
+        row.dataset.path = c.path
+        row.title = c.oldPath ? `${c.oldPath} → ${c.path}` : c.path
+        const stat = el('span', 'stat')
+        stat.append(el('span', 'add', `+${c.added}`), document.createTextNode(' '), el('span', 'del', `−${c.removed}`))
+        row.append(el('span', `badge ${c.kind}`, c.kind), el('span', 'fname', c.path.slice(c.path.lastIndexOf('/') + 1)), stat)
+        row.onclick = () => void this.show(c, true)
+        out.push(row)
+      }
+    }
+    this.files.replaceChildren(...out)
+  }
+
+  private async show(c: FileChange | undefined, select: boolean): Promise<void> {
+    if (!c || !this.root_ || !this.editor) return
+    this.selected = c.path
+    if (select) for (const r of this.files.querySelectorAll<HTMLElement>('.file')) r.classList.toggle('sel', r.dataset.path === c.path)
+    const v = await api.git.file(this.root_, c.path, c.oldPath)
+    const lang = langOf(c.path)
+    const original = v.binary ? '(binary file)' : v.original
+    const modified = v.binary ? '(binary file)' : v.modified
+    const cur = this.editor.getModel()
+    if (cur && cur.original.getValue() === original && cur.modified.getValue() === modified && !select) return
+    const old = cur
+    this.editor.setModel({ original: monaco.editor.createModel(original, lang), modified: monaco.editor.createModel(modified, lang) })
+    old?.original.dispose()
+    old?.modified.dispose()
+  }
+}

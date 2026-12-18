@@ -1,0 +1,9 @@
+# agent-swipe shell integration for bash.
+[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
+
+if [ -n "$AGENT_SWIPE_SETTINGS" ]; then
+  claude() { command claude --settings "$AGENT_SWIPE_SETTINGS" "$@"; }
+fi
+
+__agent_swipe_osc7() { local p="${PWD//\%/%25}"; printf '\033]7;file://%s%s\007' "$HOSTNAME" "${p// /%20}"; }
+PROMPT_COMMAND="__agent_swipe_osc7${PROMPT_COMMAND:+;$PROMPT_COMMAND}"

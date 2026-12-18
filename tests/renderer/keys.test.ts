@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { matchShortcut } from '../../src/renderer/input/keys'
+
+const k = (code: string, key: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }> = {}) => ({
+  code,
+  key,
+  ctrlKey: true,
+  altKey: true,
+  shiftKey: false,
+  metaKey: false,
+  ...mods
+})
+
+describe('matchShortcut', () => {
+  it('maps Ctrl+Alt+arrows and letters', () => {
+    expect(matchShortcut(k('ArrowLeft', 'ArrowLeft'))).toEqual({ type: 'move', delta: -1 })
+    expect(matchShortcut(k('ArrowRight', 'ArrowRight'))).toEqual({ type: 'move', delta: 1 })
+    expect(matchShortcut(k('ArrowUp', 'ArrowUp'))).toEqual({ type: 'overview' })
+    expect(matchShortcut(k('KeyN', 'n'))).toEqual({ type: 'new-shell' })
+    expect(matchShortcut(k('KeyC', 'c'))).toEqual({ type: 'new-claude' })
+    expect(matchShortcut(k('KeyD', 'd'))).toEqual({ type: 'split' })
+    expect(matchShortcut(k('KeyW', 'w'))).toEqual({ type: 'close' })
+    expect(matchShortcut(k('KeyB', 'b'))).toEqual({ type: 'sidebar' })
+    expect(matchShortcut(k('KeyG', 'g'))).toEqual({ type: 'changes' })
+  })
+
+  it('maps Ctrl+Alt+digit to a desktop jump on QWERTY', () => {
+    expect(matchShortcut(k('Digit3', '3'))).toEqual({ type: 'goto', index: 2 })
+  })
+
+  it('lets AltGr characters through (AZERTY @ # \\ { )', () => {
+    expect(matchShortcut(k('Digit0', '@'))).toBeNull()
+    expect(matchShortcut(k('Digit3', '#'))).toBeNull()
+    expect(matchShortcut(k('Digit8', '\\'))).toBeNull()
+    expect(matchShortcut(k('Digit4', '{'))).toBeNull()
+  })
+
+  it('ignores combos without both Ctrl and Alt, or with Shift/Meta', () => {
+    expect(matchShortcut(k('KeyN', 'n', { altKey: false }))).toBeNull()
+    expect(matchShortcut(k('KeyN', 'N', { shiftKey: true }))).toBeNull()
+    expect(matchShortcut(k('KeyN', 'n', { metaKey: true }))).toBeNull()
+  })
+
+  it('maps F2 alone to rename', () => {
+    expect(matchShortcut(k('F2', 'F2', { ctrlKey: false, altKey: false }))).toEqual({ type: 'rename' })
+  })
+})

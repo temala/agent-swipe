@@ -1,0 +1,30 @@
+appId: io.github.agentswipe
+productName: agent-swipe
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: resources/shell
+    to: shell
+asarUnpack:
+  - node_modules/@lydell/node-pty*/**
+  - node_modules/koffi/**
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.developer-tools
+  extendInfo:
+    NSAppleEventsUsageDescription: agent-swipe moves the mouse by 1 px to keep you active.
+linux:
+  target: [AppImage]
