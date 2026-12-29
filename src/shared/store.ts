@@ -1,6 +1,8 @@
 import { defaultName } from './naming'
 import type { AgentState, Desktop, NewTerminal, StoreState, Terminal } from './types'
 
+const MAX_REPOS = 20
+
 let seq = 0
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`
 
@@ -118,12 +120,27 @@ export class Store {
     this.patch(id, t.customName ? { cwd, ...moved } : { cwd, name: defaultName(cwd, branch), ...moved })
   }
 
-  /** Remember a repo Claude changed (most recent first, max 5). */
-  addChangedRepo(id: string, root: string): void {
+  /** Remember a repo Claude used. The last changed one comes first; one that was only read keeps its place. */
+  addRepo(id: string, root: string, changed: boolean): void {
     const t = this.state.terminals[id]
-    if (!t || t.changedRepos?.[0] === root) return
-    const changedRepos = [root, ...(t.changedRepos ?? []).filter((r) => r !== root)].slice(0, 5)
-    this.patch(id, { changedRepos })
+    if (!t) return
+    const changedRepos = t.changedRepos ?? []
+    const readRepos = t.readRepos ?? []
+    if (changed) {
+      if (changedRepos[0] === root) return
+      this.patch(id, {
+        changedRepos: [root, ...changedRepos.filter((r) => r !== root)].slice(0, MAX_REPOS),
+        readRepos: readRepos.filter((r) => r !== root)
+      })
+    } else if (!changedRepos.includes(root) && !readRepos.includes(root)) {
+      this.patch(id, { readRepos: [...readRepos, root].slice(-MAX_REPOS) })
+    }
+  }
+
+  /** Where to look for changes: repos Claude changed, then the terminal's folder, then repos Claude only read. */
+  workFolders(id: string): string[] {
+    const t = this.state.terminals[id]
+    return t ? [...(t.changedRepos ?? []), t.cwd, ...(t.readRepos ?? [])] : []
   }
 
   setSession(id: string, sessionId: string): void {

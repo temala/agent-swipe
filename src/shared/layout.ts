@@ -14,6 +14,7 @@ export function toLayout(s: StoreState): LayoutFile {
         const out: LayoutFile['desktops'][number]['terminals'][number] = { name: t.name, customName: t.customName, cwd }
         if (t.claudeSessionId) out.claudeSessionId = t.claudeSessionId
         if (t.changedRepos?.length) out.changedRepos = t.changedRepos
+        if (t.readRepos?.length) out.readRepos = t.readRepos
         return out
       })
     }))
@@ -46,6 +47,7 @@ export function fromLayout(f: LayoutFile, exists: (p: string) => boolean, home: 
         }
         if (!t.claudeSessionId) delete terminals[id].claudeSessionId
         if (t.changedRepos?.length) terminals[id].changedRepos = t.changedRepos
+        if (t.readRepos?.length) terminals[id].readRepos = t.readRepos
         return id
       })
     }))

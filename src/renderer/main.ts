@@ -44,12 +44,6 @@ async function boot(): Promise<void> {
     return { name: defaultName(cwd), customName: false, cwd, startCwd: cwd, launchClaude }
   }
 
-  /** Where to look for changes: repos Claude changed (most recent first), then the terminal's cwd. */
-  const changeFolders = (id: string): string[] => {
-    const t = store.get().terminals[id]
-    return t ? [...(t.changedRepos ?? []), t.cwd] : [home]
-  }
-
   const overlay = $('overlay')
   const changes = new ChangesPanel(overlay, () => changes.close())
   const mdPanel = new MdPanel(overlay, () => mdPanel.close())
@@ -68,7 +62,7 @@ async function boot(): Promise<void> {
       if (store.get().focusedTerminalId !== id) store.focus(id)
     },
     onRename: (id: string, name: string) => store.rename(id, name),
-    onChanges: (id: string) => void changes.open(changeFolders(id)),
+    onChanges: (id: string) => void changes.open(store.workFolders(id)),
     onSplit: () => store.splitCurrent(newTerminal(false)),
     onClose: (id: string) => store.closeTerminal(id),
     onOpenMarkdown: (id: string, target: string, external: boolean) => {
@@ -147,7 +141,7 @@ async function boot(): Promise<void> {
     if (!before) return
     if (e.sessionId) store.setSession(id, e.sessionId)
     if (e.cwd) void moveTo(id, e.cwd)
-    if (e.changedRepo) store.addChangedRepo(id, e.changedRepo)
+    if (e.repo) store.addRepo(id, e.repo.root, e.repo.changed)
     if (e.state) {
       store.setState(id, e.state)
       if ((e.state === 'done' || e.state === 'needs-you') && !document.hasFocus()) {
@@ -184,7 +178,7 @@ async function boot(): Promise<void> {
       case 'sidebar':
         return store.setSidebarPinned(!s.sidebarPinned)
       case 'changes':
-        return void (changes.isOpen ? changes.close() : changes.open(s.focusedTerminalId ? changeFolders(s.focusedTerminalId) : [home]))
+        return void (changes.isOpen ? changes.close() : changes.open(s.focusedTerminalId ? store.workFolders(s.focusedTerminalId) : [home]))
       case 'rename':
         return s.focusedTerminalId && panes.get(s.focusedTerminalId)?.startRename()
     }

@@ -11,8 +11,10 @@ export interface Terminal {
   unseen: boolean
   launchClaude: boolean
   cwdMissing?: boolean
-  /** Git repos Claude changed, most recent first (max 5). */
+  /** Git repos Claude changed, most recent first. */
   changedRepos?: string[]
+  /** Git repos Claude only read. */
+  readRepos?: string[]
 }
 
 export type NewTerminal = Omit<Terminal, 'id' | 'state' | 'unseen'>
@@ -38,7 +40,7 @@ export interface LayoutFile {
   sidebarPinned: boolean
   desktops: Array<{
     split: number
-    terminals: Array<{ name: string; customName: boolean; cwd: string; claudeSessionId?: string; changedRepos?: string[] }>
+    terminals: Array<{ name: string; customName: boolean; cwd: string; claudeSessionId?: string; changedRepos?: string[]; readRepos?: string[] }>
   }>
 }
 

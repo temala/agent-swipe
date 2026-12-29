@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, realpathSync, rmSync, unlinkSync, utimesSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { commandFolders, trackChangedRepos } from '../../src/main/changed-repos'
+import { commandFolders, trackRepos } from '../../src/main/changed-repos'
 import type { HookEvent } from '../../src/shared/types'
 
 const dirs: string[] = []
@@ -40,52 +40,61 @@ const used = (tool: string, input: object, cwd: string): HookEvent => ({
   payload: { tool_name: tool, tool_input: input, cwd, duration_ms: 100 }
 })
 
-async function reported(...events: HookEvent[]): Promise<string[]> {
+async function reported(changed: boolean, ...events: HookEvent[]): Promise<string[]> {
   const out: string[] = []
-  const track = trackChangedRepos((_id, root) => out.push(slash(root)))
+  const track = trackRepos((_id, root, c) => c === changed && out.push(slash(root)))
   await Promise.all(events.map((e) => track(e)))
   return out
 }
+const changed = (...events: HookEvent[]) => reported(true, ...events)
+const onlyRead = (...events: HookEvent[]) => reported(false, ...events)
 
-describe('trackChangedRepos', () => {
+describe('trackRepos', () => {
   it('reports the repo of an edited file, not the folder Claude started in', async () => {
     const [start, fix] = [repo(), repo()]
-    expect(await reported(used('Edit', { file_path: join(fix, 'sub', 'a.txt') }, start))).toEqual([fix])
+    expect(await changed(used('Edit', { file_path: join(fix, 'sub', 'a.txt') }, start))).toEqual([fix])
   })
 
-  it('ignores a shell command that changes nothing, even in a repo with uncommitted files', async () => {
+  it('does not count a shell command that changes nothing as a change, even with uncommitted files', async () => {
     const d = repo()
-    expect(await reported(used('Bash', { command: 'git status' }, d))).toEqual([])
+    const e = used('Bash', { command: 'git status' }, d)
+    expect(await changed(e)).toEqual([])
+    expect(await onlyRead(e)).toEqual([d])
+  })
+
+  it('reports every repo a command only read', async () => {
+    const [start, other] = [repo(), repo()]
+    expect(await onlyRead(used('Bash', { command: `cd ${other} && git log` }, start))).toEqual([start, other])
   })
 
   it('reports the repo a shell command changed', async () => {
     const d = repo()
     writeFileSync(join(d, 'sub', 'a.txt'), 'b\n')
-    expect(await reported(used('Bash', { command: 'sed -i s/a/b/ sub/a.txt' }, d))).toEqual([d])
+    expect(await changed(used('Bash', { command: 'sed -i s/a/b/ sub/a.txt' }, d))).toEqual([d])
   })
 
   it('reports a repo changed through a path in the command, from another folder', async () => {
     const [start, fix] = [repo(), repo()]
     writeFileSync(join(fix, 'new.txt'), 'n\n')
-    expect(await reported(used('PowerShell', { command: `Set-Content "${fix}/new.txt" n` }, start))).toEqual([fix])
+    expect(await changed(used('PowerShell', { command: `Set-Content "${fix}/new.txt" n` }, start))).toEqual([fix])
   })
 
   it('reports a repo where a shell command deleted a file', async () => {
     const d = repo()
     unlinkSync(join(d, 'del.txt'))
-    expect(await reported(used('Bash', { command: 'rm del.txt' }, d))).toEqual([d])
+    expect(await changed(used('Bash', { command: 'rm del.txt' }, d))).toEqual([d])
   })
 
   it('keeps the order of the tool calls', async () => {
     const [a, b] = [repo(), repo()]
     writeFileSync(join(a, 'sub', 'a.txt'), 'b\n')
     const events = [used('Bash', { command: 'sed -i s/a/b/ sub/a.txt' }, a), used('Write', { file_path: join(b, 'n.txt') }, a)]
-    expect(await reported(...events)).toEqual([a, b])
+    expect(await changed(...events)).toEqual([a, b])
   })
 
   it('ignores files outside a git repo, and other tools', async () => {
     const d = tmp()
-    expect(await reported(used('Write', { file_path: join(d, 'note.md') }, d), used('Read', { file_path: join(repo(), 'del.txt') }, d))).toEqual([])
+    expect(await changed(used('Write', { file_path: join(d, 'note.md') }, d), used('Read', { file_path: join(repo(), 'del.txt') }, d))).toEqual([])
   })
 })
 

@@ -2,6 +2,7 @@ import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import type { FileChange } from '../../shared/types'
 import { lineEdit } from '../../shared/line-edit'
+import { repoLabel } from '../../shared/naming'
 import { samePath } from '../../shared/paths'
 import { api, el } from '../api'
 
@@ -25,6 +26,7 @@ function updateModel(model: monaco.editor.ITextModel, text: string): void {
 export class ChangesPanel {
   readonly root = el('div', 'panel')
   private sub = el('span', 'sub')
+  private repos = el('div', 'repos')
   private files = el('div', 'files')
   private diffHost = el('div', 'diff')
   private body = el('div', 'pbody')
@@ -43,7 +45,7 @@ export class ChangesPanel {
     const close = el('button', '', 'Close (Esc)')
     close.onclick = () => this.onClose()
     head.append(el('span', 'title', 'Changes'), this.sub, refresh, close)
-    this.root.append(head, this.body)
+    this.root.append(head, this.repos, this.body)
     host.append(this.root)
   }
 
@@ -52,18 +54,18 @@ export class ChangesPanel {
   }
 
   /**
-   * folders: repos Claude changed (most recent first), then the terminal's cwd.
+   * folders: repos Claude changed (most recent first), then the terminal's cwd, then repos Claude only read.
    * Each is resolved to its git repo; the first repo is shown, the others become tabs.
    */
   async open(folders: string[]): Promise<void> {
     this.root.classList.add('open')
     const roots: string[] = []
-    for (const f of folders) {
-      const r = await api.git.root(f)
+    for (const r of await Promise.all(folders.map((f) => api.git.root(f)))) {
       if (r && !roots.some((x) => samePath(x, r, api.platform))) roots.push(r)
     }
     if (roots.length === 0) {
-      this.sub.textContent = folders[folders.length - 1] ?? ''
+      this.repos.replaceChildren()
+      this.sub.textContent = folders[0] ?? ''
       this.body.replaceChildren(el('div', 'message', 'Not a git repository'))
       return
     }
@@ -71,26 +73,24 @@ export class ChangesPanel {
     await this.showRepo(roots[0])
   }
 
+  /** One tab per repo; no tabs when there is nothing to choose. */
   private renderRepoTabs(roots: string[]): void {
-    if (roots.length === 1) {
-      this.sub.replaceChildren(document.createTextNode(roots[0]))
-      return
-    }
     const tabs = roots.map((r) => {
-      const b = el('button', 'repo-tab', r.split(/[\\/]/).pop() ?? r)
+      const b = el('button', 'repo-tab', repoLabel(r))
       b.title = r
       b.dataset.root = r
       b.onclick = () => void this.showRepo(r)
       return b
     })
-    this.sub.replaceChildren(...tabs)
+    this.repos.replaceChildren(...(tabs.length > 1 ? tabs : []))
   }
 
   private async showRepo(root: string): Promise<void> {
     this.root_ = root
     this.selected = undefined
     this.lastSig = ''
-    for (const b of this.sub.querySelectorAll<HTMLElement>('.repo-tab')) b.classList.toggle('active', b.dataset.root === root)
+    this.sub.textContent = root
+    for (const b of this.repos.querySelectorAll<HTMLElement>('.repo-tab')) b.classList.toggle('active', b.dataset.root === root)
     this.body.replaceChildren(this.files, this.diffHost)
     if (!this.editor) {
       this.editor = monaco.editor.createDiffEditor(this.diffHost, {
@@ -104,7 +104,15 @@ export class ChangesPanel {
         fontSize: 13
       })
     }
+    // A large repo takes a moment: do not leave the previous repo's files on screen.
+    this.files.replaceChildren(el('div', 'folder', 'Loading…'))
+    const old = this.editor.getModel()
+    this.editor.setModel(null)
+    old?.original.dispose()
+    old?.modified.dispose()
+    this.shown = undefined
     await this.refresh(true)
+    if (this.root_ !== root) return
     window.clearInterval(this.poll)
     this.poll = window.setInterval(() => void this.refresh(false), 3000)
   }
@@ -116,13 +124,17 @@ export class ChangesPanel {
 
   private async refresh(force: boolean): Promise<void> {
     if (!this.root_ || !this.isOpen) return
+    const root = this.root_
     let changes: FileChange[]
     try {
-      changes = await api.git.changes(this.root_)
+      changes = await api.git.changes(root)
     } catch (e) {
+      if (this.root_ !== root) return
       this.files.replaceChildren(el('div', 'folder', `git failed: ${(e as Error).message}`))
       return
     }
+    // Another repo was picked in the meantime.
+    if (this.root_ !== root) return
     const sig = JSON.stringify(changes)
     if (!force && sig === this.lastSig) {
       if (this.selected) void this.show(changes.find((c) => c.path === this.selected), false)

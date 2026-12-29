@@ -3,11 +3,14 @@ import { Store } from '../../src/shared/store'
 import { fromLayout, toLayout } from '../../src/shared/layout'
 
 describe('layout', () => {
-  it('keeps the repos Claude changed across a restart', () => {
+  it('keeps the repos Claude worked on across a restart', () => {
     const s = new Store()
     const id = s.addDesktop({ name: 'app', customName: false, cwd: '/start', startCwd: '/start', launchClaude: false })
-    s.addChangedRepo(id, '/other/repo')
+    s.addRepo(id, '/other/repo', true)
+    s.addRepo(id, '/read/repo', false)
     const back = fromLayout(toLayout(s.get()), () => true, '/home')
-    expect(Object.values(back.terminals)[0].changedRepos).toEqual(['/other/repo'])
+    const t = Object.values(back.terminals)[0]
+    expect(t.changedRepos).toEqual(['/other/repo'])
+    expect(t.readRepos).toEqual(['/read/repo'])
   })
 })

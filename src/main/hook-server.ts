@@ -11,8 +11,8 @@ export interface AgentUpdate {
   state?: AgentState
   sessionId?: string
   cwd?: string
-  /** Root of a git repo Claude just changed. */
-  changedRepo?: string
+  /** A git repo Claude just changed, or only read. */
+  repo?: { root: string; changed: boolean }
 }
 
 export interface HookServer {
@@ -68,7 +68,7 @@ export function startHookServer(onEvent: (e: HookEvent) => void, isKnown: (id: s
 /** Translate a hook event into the terminal's new state / session / cwd. */
 export function mapHookToState(e: HookEvent): AgentUpdate {
   const out: AgentUpdate = {}
-  // Tool calls only tell which repo changed: see changed-repos.ts.
+  // Tool calls only tell which repo Claude uses: see changed-repos.ts.
   if (e.event === 'PostToolUse') return out
   if (typeof e.payload.cwd === 'string') out.cwd = e.payload.cwd
   switch (e.event) {

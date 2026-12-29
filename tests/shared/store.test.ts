@@ -83,11 +83,14 @@ describe('Store', () => {
     expect(s.get().current).toBe(0)
   })
 
-  it('keeps the repos Claude changed, most recent first, without duplicates, max 5', () => {
+  it('lists every repo Claude worked on: changed ones first, most recent first, then the ones only read', () => {
     const s = new Store()
-    const t1 = s.addDesktop(term())
-    for (const r of ['/a', '/b', '/a', '/c', '/d', '/e', '/f']) s.addChangedRepo(t1, r)
-    expect(s.get().terminals[t1].changedRepos).toEqual(['/f', '/e', '/d', '/c', '/a'])
+    const t1 = s.addDesktop({ ...term(), cwd: '/start' })
+    expect(s.workFolders(t1)).toEqual(['/start'])
+    for (const r of ['/r1', '/a', '/r2', '/r1']) s.addRepo(t1, r, false)
+    for (const r of ['/a', '/b', '/a', '/c', '/d', '/e', '/f']) s.addRepo(t1, r, true)
+    s.addRepo(t1, '/b', false)
+    expect(s.workFolders(t1)).toEqual(['/f', '/e', '/d', '/c', '/a', '/b', '/start', '/r1', '/r2'])
   })
 
   it('notifies subscribers on change', () => {
