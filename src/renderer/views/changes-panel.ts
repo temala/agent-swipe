@@ -52,7 +52,7 @@ export class ChangesPanel {
   }
 
   /**
-   * folders: where Claude edited files (most recent first), then the terminal's cwd.
+   * folders: repos Claude changed (most recent first), then the terminal's cwd.
    * Each is resolved to its git repo; the first repo is shown, the others become tabs.
    */
   async open(folders: string[]): Promise<void> {

@@ -4,17 +4,15 @@ import type { AddressInfo } from 'node:net'
 import type { AgentState, HookEvent, HookEventName } from '../shared/types'
 
 const EVENTS: HookEventName[] = ['UserPromptSubmit', 'Stop', 'Notification', 'SessionStart', 'PostToolUse']
-const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
-const MAX_BODY = 64 * 1024
+// After an edit, Claude sends the whole original file.
+const MAX_BODY = 32 * 1024 * 1024
 
 export interface AgentUpdate {
   state?: AgentState
   sessionId?: string
   cwd?: string
-  /** A file Claude just edited. */
-  workPath?: string
-  /** A folder Claude ran a shell command in. */
-  workDir?: string
+  /** Root of a git repo Claude just changed. */
+  changedRepo?: string
 }
 
 export interface HookServer {
@@ -70,18 +68,8 @@ export function startHookServer(onEvent: (e: HookEvent) => void, isKnown: (id: s
 /** Translate a hook event into the terminal's new state / session / cwd. */
 export function mapHookToState(e: HookEvent): AgentUpdate {
   const out: AgentUpdate = {}
-  if (e.event === 'PostToolUse') {
-    // Only the edited file matters here: Claude may work in another repo than the one it started in.
-    const input = (e.payload.tool_input ?? {}) as Record<string, unknown>
-    const path = input.file_path ?? input.notebook_path
-    if (EDIT_TOOLS.has(String(e.payload.tool_name))) {
-      if (typeof path === 'string') out.workPath = path
-    } else if (typeof e.payload.cwd === 'string') {
-      // A shell command: Claude's cwd follows its cd, so it is where Claude works now.
-      out.workDir = e.payload.cwd
-    }
-    return out
-  }
+  // Tool calls only tell which repo changed: see changed-repos.ts.
+  if (e.event === 'PostToolUse') return out
   if (typeof e.payload.cwd === 'string') out.cwd = e.payload.cwd
   switch (e.event) {
     case 'UserPromptSubmit':

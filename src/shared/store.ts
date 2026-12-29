@@ -118,21 +118,12 @@ export class Store {
     this.patch(id, t.customName ? { cwd, ...moved } : { cwd, name: defaultName(cwd, branch), ...moved })
   }
 
-  /** Remember the folder of a file Claude edited (most recent first, max 5). */
-  addWorkPath(id: string, filePath: string): void {
+  /** Remember a repo Claude changed (most recent first, max 5). */
+  addChangedRepo(id: string, root: string): void {
     const t = this.state.terminals[id]
-    if (!t) return
-    const cut = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
-    if (cut <= 0) return
-    this.addWorkDir(id, filePath.slice(0, cut))
-  }
-
-  /** Remember a folder Claude worked in (most recent first, max 5). */
-  addWorkDir(id: string, dir: string): void {
-    const t = this.state.terminals[id]
-    if (!t) return
-    const workDirs = [dir, ...(t.workDirs ?? []).filter((d) => d !== dir)].slice(0, 5)
-    this.patch(id, { workDirs })
+    if (!t || t.changedRepos?.[0] === root) return
+    const changedRepos = [root, ...(t.changedRepos ?? []).filter((r) => r !== root)].slice(0, 5)
+    this.patch(id, { changedRepos })
   }
 
   setSession(id: string, sessionId: string): void {

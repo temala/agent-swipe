@@ -44,10 +44,10 @@ async function boot(): Promise<void> {
     return { name: defaultName(cwd), customName: false, cwd, startCwd: cwd, launchClaude }
   }
 
-  /** Where to look for changes: folders Claude edited (most recent first), then the terminal's cwd. */
+  /** Where to look for changes: repos Claude changed (most recent first), then the terminal's cwd. */
   const changeFolders = (id: string): string[] => {
     const t = store.get().terminals[id]
-    return t ? [...(t.workDirs ?? []), t.cwd] : [home]
+    return t ? [...(t.changedRepos ?? []), t.cwd] : [home]
   }
 
   const overlay = $('overlay')
@@ -147,8 +147,7 @@ async function boot(): Promise<void> {
     if (!before) return
     if (e.sessionId) store.setSession(id, e.sessionId)
     if (e.cwd) void moveTo(id, e.cwd)
-    if (e.workPath) store.addWorkPath(id, e.workPath)
-    if (e.workDir) store.addWorkDir(id, e.workDir)
+    if (e.changedRepo) store.addChangedRepo(id, e.changedRepo)
     if (e.state) {
       store.setState(id, e.state)
       if ((e.state === 'done' || e.state === 'needs-you') && !document.hasFocus()) {

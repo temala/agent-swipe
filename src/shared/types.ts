@@ -11,8 +11,8 @@ export interface Terminal {
   unseen: boolean
   launchClaude: boolean
   cwdMissing?: boolean
-  /** Folders of the files Claude edited, most recent first (max 5). */
-  workDirs?: string[]
+  /** Git repos Claude changed, most recent first (max 5). */
+  changedRepos?: string[]
 }
 
 export type NewTerminal = Omit<Terminal, 'id' | 'state' | 'unseen'>
@@ -38,7 +38,7 @@ export interface LayoutFile {
   sidebarPinned: boolean
   desktops: Array<{
     split: number
-    terminals: Array<{ name: string; customName: boolean; cwd: string; claudeSessionId?: string; workDirs?: string[] }>
+    terminals: Array<{ name: string; customName: boolean; cwd: string; claudeSessionId?: string; changedRepos?: string[] }>
   }>
 }
 

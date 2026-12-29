@@ -9,7 +9,7 @@ Works on Windows and macOS.
 - **Desktops**: as many as you want, each full screen with 1 or 2 terminals. Swipe with two fingers on the trackpad, or use the keys below.
 - **Agent state**: each terminal shows whether Claude is working, done, or waiting for you. The left sidebar lists every Claude session, the most urgent first. Click one to jump to it.
 - **Edge arrows**: `← 2` means a session two desktops to the left needs attention. Green = done, orange = needs you.
-- **Changes**: a side-by-side git diff, like the Files tab of an Azure DevOps pull request. It shows the repo Claude is really editing, even when Claude started in another folder. If Claude edited several repos, each one gets a tab, most recent first.
+- **Changes**: a side-by-side git diff, like the Files tab of an Azure DevOps pull request. It opens on the last repo this session changed, even when Claude started in another folder. Commands that only read files do not count. If the session changed several repos, each one gets a tab, most recent first.
 - **Markdown reader**: click any `.md` path or link in a terminal to read it rendered. It supports tables, code, Mermaid, a table of contents and live reload. `Shift+click` opens the file in your default app.
 - **Keep active**: moves the mouse by 1 px every 30 s, so Teams and the screen stay awake. It stops by itself at 18:00.
 - **Restore**: when you start agent-swipe again, your desktops, names and folders come back, and each Claude session resumes with `claude --resume`.

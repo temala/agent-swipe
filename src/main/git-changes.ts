@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type { ChangeKind, FileChange, FileVersions } from '../shared/types'
 
 const MAX_BUFFER = 64 * 1024 * 1024
@@ -101,6 +101,25 @@ export async function listChanges(root: string): Promise<FileChange[]> {
   }
   out.push(...(await untrackedAsAdded(root, ['ls-files', '-z', '--others', '--exclude-standard'])))
   return out.sort((a, b) => a.path.localeCompare(b.path))
+}
+
+/** Time (ms) of the last change made in the working tree since `since`, or 0 when there is none. */
+export async function lastChangeSince(root: string, since: number): Promise<number> {
+  // No optional locks: this runs while Claude may run its own git commands in the same repo.
+  const status = await gitText(root, ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all', '--no-renames'])
+  const times = await Promise.all(
+    status
+      .split('\0')
+      .filter(Boolean)
+      .map(async (line) => {
+        const path = join(root, line.slice(3))
+        // A deleted file has no time left: its folder has the time of the deletion.
+        const s = await stat(path).catch(() => stat(dirname(path)).catch(() => null))
+        return s?.mtimeMs ?? 0
+      })
+  )
+  const last = times.reduce((a, b) => Math.max(a, b), 0)
+  return last >= since ? last : 0
 }
 
 /** Original (HEAD) and modified (disk) contents of one changed file. */

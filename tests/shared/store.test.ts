@@ -83,22 +83,11 @@ describe('Store', () => {
     expect(s.get().current).toBe(0)
   })
 
-  it('keeps the folders Claude edited, most recent first, without duplicates, max 5', () => {
+  it('keeps the repos Claude changed, most recent first, without duplicates, max 5', () => {
     const s = new Store()
     const t1 = s.addDesktop(term())
-    for (const f of ['/a/x.ts', '/b/y.ts', '/a/z.ts', '/c/1', '/d/1', '/e/1', '/f/1']) s.addWorkPath(t1, f)
-    expect(s.get().terminals[t1].workDirs).toEqual(['/f', '/e', '/d', '/c', '/a'])
-    s.addWorkPath(t1, 'C:\\w\\r\\f.cs')
-    expect(s.get().terminals[t1].workDirs?.[0]).toBe('C:\\w\\r')
-  })
-
-  it('adds a work folder directly, most recent first', () => {
-    const s = new Store()
-    const t1 = s.addDesktop(term())
-    s.addWorkDir(t1, '/a')
-    s.addWorkDir(t1, '/b')
-    s.addWorkDir(t1, '/a')
-    expect(s.get().terminals[t1].workDirs).toEqual(['/a', '/b'])
+    for (const r of ['/a', '/b', '/a', '/c', '/d', '/e', '/f']) s.addChangedRepo(t1, r)
+    expect(s.get().terminals[t1].changedRepos).toEqual(['/f', '/e', '/d', '/c', '/a'])
   })
 
   it('notifies subscribers on change', () => {

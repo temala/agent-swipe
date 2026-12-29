@@ -46,6 +46,13 @@ describe('hook server', () => {
     expect(r.status).toBe(400)
   })
 
+  it('accepts the large body of an edit in a big file', async () => {
+    const s = await server()
+    const r = await post(s.port, `/hook/t1/PostToolUse?token=${s.token}`, { tool_response: { originalFile: 'x'.repeat(1024 * 1024) } })
+    expect(r.status).toBe(204)
+    expect(s.events).toHaveLength(1)
+  })
+
   it('tolerates an invalid JSON body', async () => {
     const s = await server()
     const r = await fetch(`http://127.0.0.1:${s.port}/hook/t1/Stop?token=${s.token}`, { method: 'POST', body: 'not json' })
@@ -72,15 +79,8 @@ describe('mapHookToState', () => {
   it('records the session id on session start', () => {
     expect(mapHookToState(ev('SessionStart', { session_id: 's-1' }))).toMatchObject({ sessionId: 's-1', state: 'idle' })
   })
-  it('reports the file Claude edited, without changing the state', () => {
-    const e = ev('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: 'D:\\Other\\repo\\a.ts' } })
-    expect(mapHookToState(e)).toEqual({ workPath: 'D:\\Other\\repo\\a.ts' })
-    expect(mapHookToState(ev('PostToolUse', { tool_name: 'NotebookEdit', tool_input: { notebook_path: '/r/n.ipynb' } })).workPath).toBe('/r/n.ipynb')
-    expect(mapHookToState(ev('PostToolUse', { tool_name: 'Read', tool_input: { file_path: '/r/x' } })).workPath).toBeUndefined()
-  })
-  it('reports the folder a shell command ran in', () => {
-    expect(mapHookToState(ev('PostToolUse', { tool_name: 'Bash', cwd: 'D:\\Other\\repo', tool_input: { command: 'git status' } }))).toEqual({ workDir: 'D:\\Other\\repo' })
-    expect(mapHookToState(ev('PostToolUse', { tool_name: 'PowerShell', cwd: '/r' })).workDir).toBe('/r')
+  it('does not change the state or the folder after a tool call', () => {
+    expect(mapHookToState(ev('PostToolUse', { tool_name: 'Bash', cwd: 'D:\\Other\\repo' }))).toEqual({})
   })
   it('passes the cwd through', () => {
     expect(mapHookToState(ev('Stop', { cwd: '/repo' })).cwd).toBe('/repo')

@@ -13,7 +13,7 @@ export function toLayout(s: StoreState): LayoutFile {
         const cwd = t.cwdMissing ? t.startCwd : t.cwd
         const out: LayoutFile['desktops'][number]['terminals'][number] = { name: t.name, customName: t.customName, cwd }
         if (t.claudeSessionId) out.claudeSessionId = t.claudeSessionId
-        if (t.workDirs?.length) out.workDirs = t.workDirs
+        if (t.changedRepos?.length) out.changedRepos = t.changedRepos
         return out
       })
     }))
@@ -45,7 +45,7 @@ export function fromLayout(f: LayoutFile, exists: (p: string) => boolean, home: 
           ...(ok ? {} : { cwdMissing: true })
         }
         if (!t.claudeSessionId) delete terminals[id].claudeSessionId
-        if (t.workDirs?.length) terminals[id].workDirs = t.workDirs
+        if (t.changedRepos?.length) terminals[id].changedRepos = t.changedRepos
         return id
       })
     }))

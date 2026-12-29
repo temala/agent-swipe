@@ -5,6 +5,7 @@ import { extname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isSafeToOpen } from '../shared/paths'
 import type { HookEvent, LayoutFile, MdTarget, SpawnOptions } from '../shared/types'
+import { trackChangedRepos } from './changed-repos'
 import { fileVersions, findRepoRoot, listChanges } from './git-changes'
 import { mapHookToState, startHookServer, type HookServer } from './hook-server'
 import { KeepActive, type MouseDriver } from './keep-active/index'
@@ -85,8 +86,12 @@ async function start(setWin: (w: BrowserWindow) => void): Promise<void> {
   const ptys = new PtyManager(resourcesDir(), (id) =>
     writeTerminalSettings(hooksDir, { port: hooks.port, token: hooks.token, terminalId: id, platform: process.platform })
   )
+  const track = trackChangedRepos((id, changedRepo) => send('agent:event', id, { changedRepo }))
   hooks = await startHookServer(
-    (e: HookEvent) => send('agent:event', e.terminalId, mapHookToState(e)),
+    (e: HookEvent) => {
+      send('agent:event', e.terminalId, mapHookToState(e))
+      track(e).catch((err) => log('warn', 'changed repo not found', err))
+    },
     (id) => ptys.has(id)
   )
   ptys.on('data', (id, data) => send('pty:data', id, data))
